@@ -1,0 +1,79 @@
+[project]
+name = "obsidian_mcp"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+	"mcp[cli]",
+	"httpx",
+	"pydantic",
+	"pydantic-settings",
+	"pyyaml"
+]
+
+
+[project.optional-dependencies]
+test = [
+	"pytest",
+	"pytest-cov"
+]
+dev = [
+	"obsidian_mcp[test]",
+	"pre-commit"
+]
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[[tool.uv.index]]
+url = "https://artifactory.8451.cloud/artifactory/api/pypi/python-all/simple"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.6.0",
+    "ruff>=0.15.18",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=obsidian_mcp --cov-report=term-missing --cov-report=html"
+
+[tool.coverage.run]
+source = ["obsidian_mcp"]
+omit = ["*/main.py"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.ruff]
+line-length = 88
+target-version = "py314"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+]
+ignore = [
+    "E501",  # line too long (handled by formatter)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["obsidian_mcp"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
