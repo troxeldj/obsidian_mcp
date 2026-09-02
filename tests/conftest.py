@@ -12,6 +12,7 @@ import os
 # Must precede all obsidian_mcp imports so pydantic-settings can resolve the
 # required vault.path field without hitting a validation error.
 os.environ.setdefault("OBSIDIAN_VAULT__PATH", "/tmp")
+os.environ.setdefault("OBSIDIAN_VAULT__ATTACHMENT_PATH", "/tmp")
 
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -65,6 +66,34 @@ def vault_dir(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
 
+    # Note with multiple tags (for search_by_tag tests)
+    (tmp_path / "multi_tag_note.md").write_text(
+        "---\ntitle: Multi Tag Note\ntags: [python, testing, devops]\n---\nMulti tag body.",
+        encoding="utf-8",
+    )
+
+    # Note that links back to note1 (additional backlink source for graph tests)
+    (tmp_path / "another_links_note.md").write_text(
+        "References [[note1]] again.",
+        encoding="utf-8",
+    )
+
+    # Note referencing attachments via wikilink and markdown link
+    (tmp_path / "att_refs_note.md").write_text(
+        "Image: ![[photo.png]]\nMarkdown: ![alt](attachments/diagram.svg)",
+        encoding="utf-8",
+    )
+
+    # Attachment directory with sample files
+    att_dir = tmp_path / "attachments"
+    att_dir.mkdir()
+    (att_dir / "photo.png").write_bytes(b"\x89PNG\r\n")  # referenced via wikilink
+    (att_dir / "diagram.svg").write_bytes(b"<svg/>")  # referenced via markdown link
+    (att_dir / "report.pdf").write_bytes(b"%PDF-1.4")  # unreferenced
+    screenshots = att_dir / "screenshots"
+    screenshots.mkdir()
+    (screenshots / "screen1.png").write_bytes(b"\x89PNG\r\n")  # unreferenced
+
     return tmp_path
 
 
@@ -80,6 +109,7 @@ def mock_settings(vault_dir: Path) -> MagicMock:
     """
     mock = MagicMock()
     mock.vault.path = vault_dir
+    mock.vault.attachment_path = vault_dir / "attachments"
     mock.vault.enable_frontmatter = True
     mock.search.max_results = 100
     mock.logging.level = "INFO"

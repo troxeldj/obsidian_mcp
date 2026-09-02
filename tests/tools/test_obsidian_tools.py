@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import obsidian_mcp.tools.obsidian_tools as tools_module
+from obsidian_mcp.models.attachment import Attachment as _Attachment
 from obsidian_mcp.models.note import Note
 
 # ---------------------------------------------------------------------------
@@ -622,6 +623,686 @@ def test_get_backlinks_propagates_file_not_found(mock_service):
         tools_module.get_backlinks("ghost.md")
 
 
+# ---------------------------------------------------------------------------
+# update_frontmatter
+# ---------------------------------------------------------------------------
+
+
+def test_update_frontmatter_delegates_to_service(mock_service):
+    """update_frontmatter calls _service.update_frontmatter with path and updates."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A", "status": "done"},
+        body="Body of A",
+    )
+    mock_service.update_frontmatter.return_value = note_a
+    tools_module.update_frontmatter("note_a.md", {"status": "done"})
+    mock_service.update_frontmatter.assert_called_once_with(
+        "note_a.md", {"status": "done"}
+    )
+
+
+def test_update_frontmatter_returns_dict(mock_service):
+    """update_frontmatter returns a dict, not a Note dataclass."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A"},
+        body="Body of A",
+    )
+    mock_service.update_frontmatter.return_value = note_a
+    result = tools_module.update_frontmatter("note_a.md", {"title": "New"})
+    assert isinstance(result, dict)
+
+
+def test_update_frontmatter_dict_has_required_keys(mock_service):
+    """update_frontmatter dict contains path, title, tags, frontmatter, body."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A"},
+        body="Body of A",
+    )
+    mock_service.update_frontmatter.return_value = note_a
+    result = tools_module.update_frontmatter("note_a.md", {"title": "New"})
+    assert set(result.keys()) == {"path", "title", "tags", "frontmatter", "body"}
+
+
+def test_update_frontmatter_propagates_file_not_found(mock_service):
+    """update_frontmatter propagates FileNotFoundError from the service."""
+    mock_service.update_frontmatter.side_effect = FileNotFoundError("ghost.md")
+    with pytest.raises(FileNotFoundError):
+        tools_module.update_frontmatter("ghost.md", {"key": "val"})
+
+
+def test_update_frontmatter_frontmatter_field_reflects_result(mock_service):
+    """update_frontmatter dict 'frontmatter' reflects the service-returned note."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A", "status": "done"},
+        body="Body of A",
+    )
+    mock_service.update_frontmatter.return_value = note_a
+    result = tools_module.update_frontmatter("note_a.md", {"status": "done"})
+    assert result["frontmatter"]["status"] == "done"
+
+
+# ---------------------------------------------------------------------------
+# list_tags
+# ---------------------------------------------------------------------------
+
+
+def test_list_tags_delegates_to_service(mock_service):
+    """list_tags calls _service.list_tags with the correct arguments."""
+    mock_service.list_tags.return_value = ["alpha", "beta"]
+    tools_module.list_tags(include_counts=True, exclude_obsidian=False)
+    mock_service.list_tags.assert_called_once_with(
+        include_counts=True,
+        exclude_obsidian=False,
+        exclude_trash=True,
+    )
+
+
+def test_list_tags_returns_list(mock_service):
+    """list_tags returns the list produced by the service."""
+    mock_service.list_tags.return_value = ["alpha", "beta"]
+    result = tools_module.list_tags()
+    assert result == ["alpha", "beta"]
+
+
+def test_list_tags_returns_dict_when_counts_requested(mock_service):
+    """list_tags returns the dict produced by the service when include_counts=True."""
+    mock_service.list_tags.return_value = {"alpha": 2, "beta": 1}
+    result = tools_module.list_tags(include_counts=True)
+    assert result == {"alpha": 2, "beta": 1}
+
+
+def test_list_tags_defaults(mock_service):
+    """list_tags defaults to include_counts=False, exclude_obsidian/trash=True."""
+    mock_service.list_tags.return_value = []
+    tools_module.list_tags()
+    mock_service.list_tags.assert_called_once_with(
+        include_counts=False,
+        exclude_obsidian=True,
+        exclude_trash=True,
+    )
+
+
+def test_list_tags_passes_exclude_flags(mock_service):
+    """list_tags forwards exclude flags to the service."""
+    mock_service.list_tags.return_value = []
+    tools_module.list_tags(exclude_obsidian=False, exclude_trash=False)
+    mock_service.list_tags.assert_called_once_with(
+        include_counts=False,
+        exclude_obsidian=False,
+        exclude_trash=False,
+    )
+
+
+# ---------------------------------------------------------------------------
+# get_notes_by_tag
+# ---------------------------------------------------------------------------
+
+
+def test_get_notes_by_tag_delegates_to_service(mock_service):
+    """get_notes_by_tag calls _service.get_notes_by_tag with the correct arguments."""
+    mock_service.get_notes_by_tag.return_value = []
+    tools_module.get_notes_by_tag("python", exclude_obsidian=False)
+    mock_service.get_notes_by_tag.assert_called_once_with(
+        "python",
+        exclude_obsidian=False,
+        exclude_trash=True,
+    )
+
+
+def test_get_notes_by_tag_returns_list(mock_service):
+    """get_notes_by_tag returns a list."""
+    mock_service.get_notes_by_tag.return_value = []
+    result = tools_module.get_notes_by_tag("python")
+    assert isinstance(result, list)
+
+
+def test_get_notes_by_tag_dict_has_required_keys(mock_service):
+    """Each get_notes_by_tag result dict contains path, title, tags, frontmatter, body."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A", "tags": ["python"]},
+        body="Body of A",
+    )
+    mock_service.get_notes_by_tag.return_value = [note_a]
+    results = tools_module.get_notes_by_tag("python")
+    for item in results:
+        assert set(item.keys()) == {"path", "title", "tags", "frontmatter", "body"}
+
+
+def test_get_notes_by_tag_path_field(mock_service):
+    """get_notes_by_tag result 'path' equals the note's relative_path."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A", "tags": ["python"]},
+        body="Body of A",
+    )
+    mock_service.get_notes_by_tag.return_value = [note_a]
+    results = tools_module.get_notes_by_tag("python")
+    assert results[0]["path"] == "note_a.md"
+
+
+def test_get_notes_by_tag_defaults(mock_service):
+    """get_notes_by_tag uses exclude_obsidian/trash=True by default."""
+    mock_service.get_notes_by_tag.return_value = []
+    tools_module.get_notes_by_tag("tag")
+    mock_service.get_notes_by_tag.assert_called_once_with(
+        "tag",
+        exclude_obsidian=True,
+        exclude_trash=True,
+    )
+
+
+def test_get_notes_by_tag_returns_empty_for_no_match(mock_service):
+    """get_notes_by_tag returns an empty list when no notes match."""
+    mock_service.get_notes_by_tag.return_value = []
+    assert tools_module.get_notes_by_tag("nonexistent") == []
+
+
+# ---------------------------------------------------------------------------
+# list_folders
+# ---------------------------------------------------------------------------
+
+
+def test_list_folders_delegates_to_service(mock_service):
+    """list_folders calls _service.list_folders with the correct arguments."""
+    mock_service.list_folders.return_value = ["subfolder"]
+    tools_module.list_folders("sub", exclude_obsidian=False)
+    mock_service.list_folders.assert_called_once_with(
+        "sub", exclude_obsidian=False, exclude_trash=True
+    )
+
+
+def test_list_folders_returns_service_result(mock_service):
+    """list_folders returns exactly what the service returns."""
+    mock_service.list_folders.return_value = ["a", "b/c"]
+    assert tools_module.list_folders() == ["a", "b/c"]
+
+
+def test_list_folders_defaults(mock_service):
+    """list_folders defaults to empty relative_path and both excludes True."""
+    mock_service.list_folders.return_value = []
+    tools_module.list_folders()
+    mock_service.list_folders.assert_called_once_with(
+        "", exclude_obsidian=True, exclude_trash=True
+    )
+
+
+def test_list_folders_propagates_file_not_found(mock_service):
+    """list_folders propagates FileNotFoundError from the service."""
+    mock_service.list_folders.side_effect = FileNotFoundError("bad/path")
+    with pytest.raises(FileNotFoundError):
+        tools_module.list_folders("bad/path")
+
+
+# ---------------------------------------------------------------------------
+# find_broken_links
+# ---------------------------------------------------------------------------
+
+
+def test_find_broken_links_delegates_to_service(mock_service):
+    """find_broken_links calls _service.find_broken_links with correct args."""
+    mock_service.find_broken_links.return_value = []
+    tools_module.find_broken_links(exclude_obsidian=False)
+    mock_service.find_broken_links.assert_called_once_with(
+        exclude_obsidian=False, exclude_trash=True
+    )
+
+
+def test_find_broken_links_returns_list_of_dicts(mock_service):
+    """find_broken_links returns a list of dicts."""
+    from obsidian_mcp.models.vault import BrokenLink
+
+    mock_service.find_broken_links.return_value = [
+        BrokenLink(source="a.md", target="Ghost")
+    ]
+    result = tools_module.find_broken_links()
+    assert isinstance(result, list)
+    assert isinstance(result[0], dict)
+
+
+def test_find_broken_links_dict_has_source_and_target(mock_service):
+    """find_broken_links dicts contain source and target keys."""
+    from obsidian_mcp.models.vault import BrokenLink
+
+    mock_service.find_broken_links.return_value = [
+        BrokenLink(source="a.md", target="Ghost")
+    ]
+    result = tools_module.find_broken_links()
+    assert result[0]["source"] == "a.md"
+    assert result[0]["target"] == "Ghost"
+
+
+def test_find_broken_links_empty_when_none(mock_service):
+    """find_broken_links returns empty list when service returns none."""
+    mock_service.find_broken_links.return_value = []
+    assert tools_module.find_broken_links() == []
+
+
+def test_find_broken_links_defaults(mock_service):
+    """find_broken_links defaults to exclude obsidian and trash."""
+    mock_service.find_broken_links.return_value = []
+    tools_module.find_broken_links()
+    mock_service.find_broken_links.assert_called_once_with(
+        exclude_obsidian=True, exclude_trash=True
+    )
+
+
+# ---------------------------------------------------------------------------
+# find_orphans
+# ---------------------------------------------------------------------------
+
+
+def test_find_orphans_delegates_to_service(mock_service):
+    """find_orphans calls _service.find_orphans with the correct arguments."""
+    mock_service.find_orphans.return_value = []
+    tools_module.find_orphans(exclude_trash=False)
+    mock_service.find_orphans.assert_called_once_with(
+        exclude_obsidian=True, exclude_trash=False
+    )
+
+
+def test_find_orphans_returns_list_of_dicts(mock_service):
+    """find_orphans returns a list of dicts."""
+    note_a = _make_note(
+        path=Path("/vault/lone.md"),
+        relative_path="lone.md",
+        frontmatter={},
+        body="Lonely",
+    )
+    mock_service.find_orphans.return_value = [note_a]
+    result = tools_module.find_orphans()
+    assert isinstance(result, list)
+    assert isinstance(result[0], dict)
+
+
+def test_find_orphans_dict_has_required_keys(mock_service):
+    """find_orphans dicts contain path, title, tags, frontmatter, body."""
+    note_a = _make_note(
+        path=Path("/vault/lone.md"),
+        relative_path="lone.md",
+        frontmatter={},
+        body="Lonely",
+    )
+    mock_service.find_orphans.return_value = [note_a]
+    result = tools_module.find_orphans()
+    assert set(result[0].keys()) == {"path", "title", "tags", "frontmatter", "body"}
+
+
+def test_find_orphans_empty_when_none(mock_service):
+    """find_orphans returns empty list when service returns none."""
+    mock_service.find_orphans.return_value = []
+    assert tools_module.find_orphans() == []
+
+
+def test_find_orphans_defaults(mock_service):
+    """find_orphans defaults to exclude obsidian and trash."""
+    mock_service.find_orphans.return_value = []
+    tools_module.find_orphans()
+    mock_service.find_orphans.assert_called_once_with(
+        exclude_obsidian=True, exclude_trash=True
+    )
+
+
+# ---------------------------------------------------------------------------
+# get_vault_stats
+# ---------------------------------------------------------------------------
+
+
+def test_get_vault_stats_delegates_to_service(mock_service):
+    """get_vault_stats calls _service.get_vault_stats with the correct args."""
+    from obsidian_mcp.models.vault import Vault
+
+    mock_service.get_vault_stats.return_value = Vault(
+        path=Path("/v"),
+        note_count=0,
+        folder_count=0,
+        unique_tags=[],
+        broken_links=[],
+        orphan_paths=[],
+    )
+    tools_module.get_vault_stats(exclude_obsidian=False)
+    mock_service.get_vault_stats.assert_called_once_with(
+        exclude_obsidian=False, exclude_trash=True
+    )
+
+
+def test_get_vault_stats_returns_dict(mock_service):
+    """get_vault_stats returns a dict."""
+    from obsidian_mcp.models.vault import Vault
+
+    mock_service.get_vault_stats.return_value = Vault(
+        path=Path("/v"),
+        note_count=5,
+        folder_count=2,
+        unique_tags=["a", "b"],
+        broken_links=[],
+        orphan_paths=["x.md"],
+    )
+    result = tools_module.get_vault_stats()
+    assert isinstance(result, dict)
+
+
+def test_get_vault_stats_dict_has_required_keys(mock_service):
+    """get_vault_stats dict contains all expected keys."""
+    from obsidian_mcp.models.vault import Vault
+
+    mock_service.get_vault_stats.return_value = Vault(
+        path=Path("/v"),
+        note_count=5,
+        folder_count=2,
+        unique_tags=["a"],
+        broken_links=[],
+        orphan_paths=[],
+    )
+    result = tools_module.get_vault_stats()
+    expected_keys = {
+        "note_count",
+        "folder_count",
+        "tag_count",
+        "unique_tags",
+        "broken_link_count",
+        "broken_links",
+        "orphan_count",
+        "orphan_paths",
+        "attachment_count",
+        "unused_attachment_count",
+        "unused_attachment_paths",
+    }
+    assert set(result.keys()) == expected_keys
+
+
+def test_get_vault_stats_counts_match_properties(mock_service):
+    """get_vault_stats computed counts match the underlying list lengths."""
+    from obsidian_mcp.models.vault import BrokenLink, Vault
+
+    mock_service.get_vault_stats.return_value = Vault(
+        path=Path("/v"),
+        note_count=10,
+        folder_count=3,
+        unique_tags=["a", "b"],
+        broken_links=[BrokenLink("x.md", "ghost")],
+        orphan_paths=["lone.md"],
+    )
+    result = tools_module.get_vault_stats()
+    assert result["tag_count"] == 2
+    assert result["broken_link_count"] == 1
+    assert result["orphan_count"] == 1
+
+
+def test_get_vault_stats_broken_links_serialised(mock_service):
+    """get_vault_stats broken_links are serialised to source/target dicts."""
+    from obsidian_mcp.models.vault import BrokenLink, Vault
+
+    mock_service.get_vault_stats.return_value = Vault(
+        path=Path("/v"),
+        note_count=1,
+        folder_count=0,
+        unique_tags=[],
+        broken_links=[BrokenLink("a.md", "Missing")],
+        orphan_paths=[],
+    )
+    result = tools_module.get_vault_stats()
+    assert result["broken_links"] == [{"source": "a.md", "target": "Missing"}]
+
+
+def test_get_vault_stats_defaults(mock_service):
+    """get_vault_stats defaults to exclude obsidian and trash."""
+    from obsidian_mcp.models.vault import Vault
+
+    mock_service.get_vault_stats.return_value = Vault(
+        path=Path("/v"),
+        note_count=0,
+        folder_count=0,
+        unique_tags=[],
+        broken_links=[],
+        orphan_paths=[],
+    )
+    tools_module.get_vault_stats()
+    mock_service.get_vault_stats.assert_called_once_with(
+        exclude_obsidian=True, exclude_trash=True
+    )
+
+
+# ---------------------------------------------------------------------------
+# delete_note
+# ---------------------------------------------------------------------------
+
+
+def test_delete_note_delegates_to_service(mock_service):
+    """delete_note calls _service.delete_note with path and permanent flag."""
+    tools_module.delete_note("note_a.md", permanent=True)
+    mock_service.delete_note.assert_called_once_with("note_a.md", permanent=True)
+
+
+def test_delete_note_defaults_permanent_to_false(mock_service):
+    """delete_note defaults permanent to False."""
+    tools_module.delete_note("note_a.md")
+    mock_service.delete_note.assert_called_once_with("note_a.md", permanent=False)
+
+
+def test_delete_note_returns_none(mock_service):
+    """delete_note returns None."""
+    mock_service.delete_note.return_value = None
+    result = tools_module.delete_note("note_a.md")
+    assert result is None
+
+
+def test_delete_note_propagates_file_not_found(mock_service):
+    """delete_note propagates FileNotFoundError from the service."""
+    mock_service.delete_note.side_effect = FileNotFoundError("ghost.md")
+    with pytest.raises(FileNotFoundError):
+        tools_module.delete_note("ghost.md")
+
+
+# ---------------------------------------------------------------------------
+# move_note
+# ---------------------------------------------------------------------------
+
+
+def test_move_note_delegates_to_service(mock_service):
+    """move_note calls _service.move_note with source and destination paths."""
+    note_a = _make_note(
+        path=Path("/vault/renamed.md"),
+        relative_path="renamed.md",
+        frontmatter={"title": "Note A"},
+        body="Body of A",
+    )
+    mock_service.move_note.return_value = note_a
+    tools_module.move_note("note_a.md", "renamed.md")
+    mock_service.move_note.assert_called_once_with("note_a.md", "renamed.md")
+
+
+def test_move_note_returns_dict(mock_service):
+    """move_note returns a dict, not a Note dataclass."""
+    note_a = _make_note(
+        path=Path("/vault/renamed.md"),
+        relative_path="renamed.md",
+        frontmatter={"title": "Note A"},
+        body="Body of A",
+    )
+    mock_service.move_note.return_value = note_a
+    result = tools_module.move_note("note_a.md", "renamed.md")
+    assert isinstance(result, dict)
+
+
+def test_move_note_dict_has_required_keys(mock_service):
+    """move_note dict contains path, title, tags, frontmatter, and body."""
+    note_a = _make_note(
+        path=Path("/vault/renamed.md"),
+        relative_path="renamed.md",
+        frontmatter={"title": "Note A"},
+        body="Body of A",
+    )
+    mock_service.move_note.return_value = note_a
+    result = tools_module.move_note("note_a.md", "renamed.md")
+    assert set(result.keys()) == {"path", "title", "tags", "frontmatter", "body"}
+
+
+def test_move_note_dict_path_field(mock_service):
+    """move_note dict 'path' reflects the new vault-relative path."""
+    note_a = _make_note(
+        path=Path("/vault/renamed.md"),
+        relative_path="renamed.md",
+        frontmatter={},
+        body="body",
+    )
+    mock_service.move_note.return_value = note_a
+    result = tools_module.move_note("note_a.md", "renamed.md")
+    assert result["path"] == "renamed.md"
+
+
+def test_move_note_propagates_file_not_found(mock_service):
+    """move_note propagates FileNotFoundError from the service."""
+    mock_service.move_note.side_effect = FileNotFoundError("ghost.md")
+    with pytest.raises(FileNotFoundError):
+        tools_module.move_note("ghost.md", "dest.md")
+
+
+def test_move_note_propagates_file_exists_error(mock_service):
+    """move_note propagates FileExistsError from the service."""
+    mock_service.move_note.side_effect = FileExistsError("dest.md")
+    with pytest.raises(FileExistsError):
+        tools_module.move_note("note_a.md", "dest.md")
+
+
+# ---------------------------------------------------------------------------
+# search_by_tag
+# ---------------------------------------------------------------------------
+
+
+def test_search_by_tag_delegates_to_service(mock_service):
+    """search_by_tag calls _service.search_by_tag with the correct arguments."""
+    mock_service.search_by_tag.return_value = []
+    tools_module.search_by_tag(["python"], match_all=True)
+    mock_service.search_by_tag.assert_called_once_with(
+        ["python"],
+        match_all=True,
+        exclude_obsidian=True,
+        exclude_trash=True,
+    )
+
+
+def test_search_by_tag_returns_list(mock_service):
+    """search_by_tag returns a list."""
+    mock_service.search_by_tag.return_value = []
+    result = tools_module.search_by_tag(["python"])
+    assert isinstance(result, list)
+
+
+def test_search_by_tag_dict_has_required_keys(mock_service):
+    """Each search_by_tag result dict contains path, title, tags, frontmatter, body."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A", "tags": ["python"]},
+        body="Body of A",
+    )
+    mock_service.search_by_tag.return_value = [note_a]
+    results = tools_module.search_by_tag(["python"])
+    for item in results:
+        assert set(item.keys()) == {"path", "title", "tags", "frontmatter", "body"}
+
+
+def test_search_by_tag_path_field(mock_service):
+    """search_by_tag result 'path' equals the note's relative_path."""
+    note_a = _make_note(
+        path=Path("/vault/note_a.md"),
+        relative_path="note_a.md",
+        frontmatter={"title": "Note A", "tags": ["python"]},
+        body="Body of A",
+    )
+    mock_service.search_by_tag.return_value = [note_a]
+    results = tools_module.search_by_tag(["python"])
+    assert results[0]["path"] == "note_a.md"
+
+
+def test_search_by_tag_defaults(mock_service):
+    """search_by_tag uses match_all=False and excludes obsidian/trash by default."""
+    mock_service.search_by_tag.return_value = []
+    tools_module.search_by_tag(["tag"])
+    mock_service.search_by_tag.assert_called_once_with(
+        ["tag"],
+        match_all=False,
+        exclude_obsidian=True,
+        exclude_trash=True,
+    )
+
+
+def test_search_by_tag_passes_exclude_flags(mock_service):
+    """search_by_tag forwards exclude flags to the service."""
+    mock_service.search_by_tag.return_value = []
+    tools_module.search_by_tag(["tag"], exclude_obsidian=False, exclude_trash=False)
+    mock_service.search_by_tag.assert_called_once_with(
+        ["tag"],
+        match_all=False,
+        exclude_obsidian=False,
+        exclude_trash=False,
+    )
+
+
+# ---------------------------------------------------------------------------
+# get_note_graph
+# ---------------------------------------------------------------------------
+
+
+def test_get_note_graph_delegates_to_service(mock_service):
+    """get_note_graph calls _service.get_note_graph with the correct arguments."""
+    mock_service.get_note_graph.return_value = {"nodes": [], "edges": []}
+    tools_module.get_note_graph("subfolder")
+    mock_service.get_note_graph.assert_called_once_with(
+        "subfolder",
+        exclude_obsidian=True,
+        exclude_trash=True,
+    )
+
+
+def test_get_note_graph_returns_dict(mock_service):
+    """get_note_graph returns the dict produced by the service."""
+    graph = {"nodes": [{"id": "a.md", "exists": True}], "edges": []}
+    mock_service.get_note_graph.return_value = graph
+    result = tools_module.get_note_graph()
+    assert result == graph
+
+
+def test_get_note_graph_default_relative_path(mock_service):
+    """get_note_graph defaults relative_path to an empty string."""
+    mock_service.get_note_graph.return_value = {"nodes": [], "edges": []}
+    tools_module.get_note_graph()
+    mock_service.get_note_graph.assert_called_once_with(
+        "",
+        exclude_obsidian=True,
+        exclude_trash=True,
+    )
+
+
+def test_get_note_graph_passes_exclude_flags(mock_service):
+    """get_note_graph forwards exclude flags to the service."""
+    mock_service.get_note_graph.return_value = {"nodes": [], "edges": []}
+    tools_module.get_note_graph(exclude_obsidian=False, exclude_trash=False)
+    mock_service.get_note_graph.assert_called_once_with(
+        "",
+        exclude_obsidian=False,
+        exclude_trash=False,
+    )
+
+
+def test_get_note_graph_propagates_file_not_found(mock_service):
+    """get_note_graph propagates FileNotFoundError from the service."""
+    mock_service.get_note_graph.side_effect = FileNotFoundError("bad/path")
+    with pytest.raises(FileNotFoundError):
+        tools_module.get_note_graph("bad/path")
+
+
 def test_search_notes_returns_empty_list_when_no_matches(mock_service):
     """search_notes returns an empty list when the service finds no matches.
 
@@ -634,3 +1315,143 @@ def test_search_notes_returns_empty_list_when_no_matches(mock_service):
     mock_service.search_notes.return_value = []
     result = tools_module.search_notes("xyzzy")
     assert result == []
+
+
+# ---------------------------------------------------------------------------
+# Attachment tool fixtures helpers
+# ---------------------------------------------------------------------------
+
+
+def _make_attachment_obj(
+    relative_path="photo.png", name="photo.png", suffix=".png", size=1024
+):
+    return _Attachment(
+        path=__import__("pathlib").Path(f"/att/{relative_path}"),
+        relative_path=relative_path,
+        name=name,
+        suffix=suffix,
+        size=size,
+    )
+
+
+# ---------------------------------------------------------------------------
+# list_attachments
+# ---------------------------------------------------------------------------
+
+
+def test_list_attachments_delegates_to_service(mock_service):
+    """list_attachments calls service.list_attachments with relative_path."""
+    att_a = _make_attachment_obj("photo.png", "photo.png", ".png", 6)
+    mock_service.list_attachments.return_value = [att_a]
+    result = tools_module.list_attachments("subdir")
+    mock_service.list_attachments.assert_called_once_with("subdir")
+    assert len(result) == 1
+
+
+def test_list_attachments_dict_shape(mock_service):
+    """list_attachments returns dicts with path, name, suffix, size keys."""
+    att_a = _make_attachment_obj("photo.png", "photo.png", ".png", 6)
+    mock_service.list_attachments.return_value = [att_a]
+    result = tools_module.list_attachments()
+    assert set(result[0].keys()) == {"path", "name", "suffix", "size"}
+
+
+def test_list_attachments_dict_values(mock_service):
+    """list_attachments dict values match the Attachment fields."""
+    att = _make_attachment_obj("screenshots/s.png", "s.png", ".png", 200)
+    mock_service.list_attachments.return_value = [att]
+    result = tools_module.list_attachments()
+    assert result[0]["path"] == "screenshots/s.png"
+    assert result[0]["name"] == "s.png"
+    assert result[0]["suffix"] == ".png"
+    assert result[0]["size"] == 200
+
+
+def test_list_attachments_propagates_value_error(mock_service):
+    """list_attachments propagates ValueError when attachment_path is None."""
+    mock_service.list_attachments.side_effect = ValueError("attachment_path")
+    with pytest.raises(ValueError):
+        tools_module.list_attachments()
+
+
+# ---------------------------------------------------------------------------
+# get_attachment_info
+# ---------------------------------------------------------------------------
+
+
+def test_get_attachment_info_delegates_to_service(mock_service):
+    """get_attachment_info calls service.get_attachment_info."""
+    att = _make_attachment_obj("report.pdf", "report.pdf", ".pdf", 512)
+    mock_service.get_attachment_info.return_value = att
+    tools_module.get_attachment_info("report.pdf")
+    mock_service.get_attachment_info.assert_called_once_with("report.pdf")
+
+
+def test_get_attachment_info_dict_shape(mock_service):
+    """get_attachment_info returns a dict with path, name, suffix, size."""
+    att = _make_attachment_obj("report.pdf", "report.pdf", ".pdf", 512)
+    mock_service.get_attachment_info.return_value = att
+    result = tools_module.get_attachment_info("report.pdf")
+    assert set(result.keys()) == {"path", "name", "suffix", "size"}
+    assert result["name"] == "report.pdf"
+
+
+def test_get_attachment_info_propagates_file_not_found(mock_service):
+    """get_attachment_info propagates FileNotFoundError."""
+    mock_service.get_attachment_info.side_effect = FileNotFoundError("ghost.png")
+    with pytest.raises(FileNotFoundError):
+        tools_module.get_attachment_info("ghost.png")
+
+
+# ---------------------------------------------------------------------------
+# find_unused_attachments
+# ---------------------------------------------------------------------------
+
+
+def test_find_unused_attachments_delegates_to_service(mock_service):
+    """find_unused_attachments calls service.find_unused_attachments."""
+    mock_service.find_unused_attachments.return_value = []
+    tools_module.find_unused_attachments()
+    mock_service.find_unused_attachments.assert_called_once_with()
+
+
+def test_find_unused_attachments_returns_list_of_dicts(mock_service):
+    """find_unused_attachments returns a list of dicts."""
+    att = _make_attachment_obj("report.pdf", "report.pdf", ".pdf", 100)
+    mock_service.find_unused_attachments.return_value = [att]
+    result = tools_module.find_unused_attachments()
+    assert isinstance(result, list)
+    assert set(result[0].keys()) == {"path", "name", "suffix", "size"}
+
+
+def test_find_unused_attachments_propagates_value_error(mock_service):
+    """find_unused_attachments propagates ValueError when unconfigured."""
+    mock_service.find_unused_attachments.side_effect = ValueError("attachment_path")
+    with pytest.raises(ValueError):
+        tools_module.find_unused_attachments()
+
+
+# ---------------------------------------------------------------------------
+# get_vault_stats — attachment fields
+# ---------------------------------------------------------------------------
+
+
+def test_get_vault_stats_includes_attachment_count(mock_service):
+    """get_vault_stats dict includes attachment_count."""
+    from obsidian_mcp.models.vault import Vault
+
+    vault = Vault(
+        path=__import__("pathlib").Path("/vault"),
+        note_count=3,
+        folder_count=1,
+        unique_tags=["tag"],
+        broken_links=[],
+        orphan_paths=[],
+        attachment_count=4,
+        unused_attachment_paths=["report.pdf"],
+    )
+    mock_service.get_vault_stats.return_value = vault
+    result = tools_module.get_vault_stats()
+    assert result["attachment_count"] == 4
+    assert result["unused_attachment_count"] == 1
+    assert result["unused_attachment_paths"] == ["report.pdf"]

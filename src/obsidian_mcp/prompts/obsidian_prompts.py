@@ -43,3 +43,39 @@ def summarize_note(path: str) -> list[TextContent]:
             ),
         )
     ]
+
+
+def clean_up_attachments(unused_paths: list[str]) -> list[TextContent]:
+    """Build a triage prompt for reviewing unused attachments.
+
+    Takes a list of attachment-relative paths (e.g. from ``find_unused_attachments``)
+    and returns a prompt asking the LLM to classify each as KEEP, DELETE, or MOVE
+    with a short reason.
+
+    Args:
+        unused_paths (list[str]): Attachment-relative paths of files not referenced
+            by any note, e.g. ``["report.pdf", "screenshots/screen1.png"]``.
+
+    Returns:
+        list[TextContent]: A single-element list with the triage prompt.
+    """
+    if unused_paths:
+        file_list = "\n".join(f"  - {p}" for p in unused_paths)
+    else:
+        file_list = "  (none)"
+
+    return [
+        TextContent(
+            type="text",
+            text=(
+                "The following attachment files are not referenced by any note in the vault.\n\n"
+                "For each file, recommend one of:\n"
+                "  KEEP   — the file is still useful (explain why)\n"
+                "  DELETE — the file can be safely removed\n"
+                "  MOVE   — the file belongs in a different location (suggest where)\n\n"
+                "Provide a short reason for each decision.\n\n"
+                "Unused attachments:\n"
+                f"{file_list}"
+            ),
+        )
+    ]

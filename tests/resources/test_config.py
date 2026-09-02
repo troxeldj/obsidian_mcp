@@ -266,3 +266,20 @@ def test_configure_logging_calls_basicconfig():
         kwargs = mock_basic.call_args.kwargs
         assert "level" in kwargs
         assert "format" in kwargs
+
+
+# ---------------------------------------------------------------------------
+# VaultConfig — attachment_path optional
+# ---------------------------------------------------------------------------
+
+
+def test_vault_config_attachment_path_defaults_to_none(tmp_path):
+    """VaultConfig.attachment_path defaults to None when not provided."""
+    cfg = VaultConfig(path=tmp_path)
+    assert cfg.attachment_path is None
+
+
+def test_vault_config_attachment_path_stored_when_provided(tmp_path):
+    """VaultConfig stores attachment_path when explicitly supplied."""
+    cfg = VaultConfig(path=tmp_path, attachment_path=tmp_path / "attachments")
+    assert cfg.attachment_path == tmp_path / "attachments"

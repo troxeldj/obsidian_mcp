@@ -17,6 +17,7 @@ class ServerConfig(BaseModel):
 
 class VaultConfig(BaseModel):
     path: Path
+    attachment_path: Path | None = None
     enable_wikilinks: bool = True
     enable_frontmatter: bool = True
 
